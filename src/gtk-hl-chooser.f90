@@ -63,6 +63,7 @@ module gtk_hl_chooser
        & gtk_entry_set_text, gtk_file_chooser_add_filter, &
        & gtk_file_chooser_button_new, gtk_file_chooser_button_set_width_chars, &
        & gtk_file_chooser_get_current_folder, gtk_file_chooser_get_filenames, &
+       & gtk_file_chooser_get_filter, &
        & gtk_file_chooser_get_local_only, gtk_file_chooser_get_uris, &
        & gtk_file_chooser_select_filename, &
        & gtk_file_chooser_set_current_folder, &
@@ -73,7 +74,7 @@ module gtk_hl_chooser
        & gtk_file_chooser_set_select_multiple, &
        & gtk_file_chooser_set_show_hidden, gtk_file_chooser_widget_new, &
        & gtk_file_filter_add_mime_type, gtk_file_filter_add_pattern, &
-       & gtk_file_filter_new, gtk_file_filter_set_name, gtk_label_new, &
+       & gtk_file_filter_get_name, gtk_file_filter_new, gtk_file_filter_set_name, gtk_label_new, &
        & gtk_widget_destroy, gtk_widget_set_sensitive, &
        & gtk_widget_set_tooltip_text, gtk_widget_show_all, &
        & gtk_window_set_default_size, gtk_window_set_destroy_with_parent, &
@@ -511,7 +512,7 @@ contains
   function hl_gtk_file_chooser_show(files, cdir, directory, create, &
        & multiple, allow_uri, show_hidden, confirm_overwrite, title, &
        & initial_dir, current, initial_file, filter, filter_name, parent, &
-       & all, wsize, edit_filters, confirm_label) result(isel)
+       & all, wsize, edit_filters, confirm_label, filter_ext) result(isel)
 
     integer(kind=c_int) :: isel
     character(len=*), dimension(:), intent(out), allocatable :: files
@@ -528,6 +529,7 @@ contains
     integer(kind=c_int), intent(in), optional :: all
     integer(kind=c_int), intent(in), dimension(2), optional :: wsize
     integer(kind=c_int), intent(in), optional :: edit_filters
+    character(len=*), dimension(:), intent(in), optional :: filter_ext
 
     ! Create and show a file chooser widget.
     !
@@ -559,13 +561,18 @@ contains
     ! 		to add extra filters.
     ! CONFIRM_LABEL: string: optional: Label for the confirmation button.
     ! 		Use an underscore for mnemonics (e.g., "_Save", "_Open").
+    ! FILTER_EXT: string(): optional: Extensions matching the FILTER
+    ! 		elements (e.g. ".txp"). The extension of the filter selected
+    ! 		in the dialog is appended to selected names that have no
+    ! 		extension.
     !
     ! Returns TRUE if one or more files was selected, FALSE otherwise.
     !-
 
-    type(c_ptr) :: dialog, strptr
+    type(c_ptr) :: dialog, strptr, gsel, gname
     type(hl_gtk_chooser_info) :: chooser_info
-    integer(kind=c_int) :: i, nsel, resp
+    character(len=4096) :: fname
+    integer(kind=c_int) :: i, nsel, resp, ifilter
 
     dialog =  hl_gtk_file_chooser_new(chooser_info, cdir, directory, create, &
          & multiple, allow_uri, show_hidden, confirm_overwrite, title, &
@@ -574,6 +581,30 @@ contains
 
     call gtk_widget_show_all (dialog)
     resp = gtk_dialog_run(dialog)
+
+    ! Identify the filter selected in the dialog while the chooser still
+    ! exists, by its name (the builder sets it from FILTER_NAME, or from
+    ! the pattern). It provides the extension for names without one.
+    ifilter = 0
+    if (present(filter_ext) .and. present(filter) .and. &
+         & chooser_info%iselect == TRUE) then
+       gsel = gtk_file_chooser_get_filter(chooser_info%chooser)
+       if (c_associated(gsel)) then
+          gname = gtk_file_filter_get_name(gsel)
+          if (c_associated(gname)) then
+             ! The name is owned by the filter and must not be freed.
+             call c_f_string(gname, fname)
+             do i = 1, min(size(filter), size(filter_ext))
+                if (present(filter_name)) then
+                   if (trim(fname) == trim(filter_name(i))) ifilter = i
+                else
+                   if (trim(fname) == trim(filter(i))) ifilter = i
+                end if
+             end do
+          end if
+       end if
+    end if
+
     call gtk_widget_destroy(dialog)
 
     isel = chooser_info%iselect
@@ -586,6 +617,21 @@ contains
           call g_free(strptr)
        end do
        call g_slist_free(chooser_info%chooser_sel_list)
+
+       ! GTK does not append the selected filter's extension to typed
+       ! names; do it here for names that have no extension at all.
+       if (ifilter > 0) then
+          do i = 1, nsel
+             if (index(files(i)(max(index(files(i), '/', back=.true.), &
+                  & index(files(i), '\', back=.true.))+1:), '.', &
+                  & back=.true.) == 0) then
+                if (len_trim(files(i))+len_trim(filter_ext(ifilter)) <= &
+                     & len(files(i))) &
+                     & files(i)(len_trim(files(i))+1:) = &
+                     & trim(filter_ext(ifilter))
+             end if
+          end do
+       end if
 
        if (present(cdir)) call convert_c_string(chooser_info%chooser_curdir, &
             & cdir)
