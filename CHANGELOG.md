@@ -3,6 +3,12 @@ All notable changes to the gtk-fortran project are documented in this file. The 
 
 ## [gtk-fortran dev]
 
+### Added
+- `src/gtk-hl-native.f90`: new module `gtk_hl_native` with the high-level routines `hl_gtk_save_file_dialog` and `hl_gtk_open_file_dialog`, wrappers around `GtkFileChooserNative` (native platform file dialogs, GTK >= 3.20). Both accept a `FILTER_EXT` array which provides the extension of the filter selected in the dialog for names typed without one.
+
+### Changed
+- `src/gtk-hl-chooser.f90`: `hl_gtk_file_chooser_show()` got an optional `FILTER_EXT` array. The extension of the filter selected in the dialog is now appended to selected names that have no extension, since GtkFileChooser does not do it itself.
+
 ### Removed
 - `src/gtk-sup.f90`: removed the `f_c_string` interface, which is an aliases of `convert_f_string`, because `f_c_string()` is now also a function defined in the Fortran 2023 standard. See [Issue #294](https://github.com/vmagnin/gtk-fortran/issues/294) and [PR #295](https://github.com/vmagnin/gtk-fortran/pull/295).
 

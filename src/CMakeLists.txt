@@ -55,6 +55,7 @@ if(NOT NO_BUILD_HL)
         "gtk-hl-combobox.f90"
         "gtk-hl-spin-slider.f90"
         "gtk-hl-chooser.f90"
+        "gtk-hl-native.f90"
         "gtk-hl-dialog.f90"
         "gtk-hl-progress.f90"
         "gtk-hl-accelerator.f90"
